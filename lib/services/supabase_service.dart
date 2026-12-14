@@ -20,6 +20,7 @@ import '../models/ride_request_model.dart';
 import '../models/admin_model.dart';
 import '../models/customer_support_model.dart';
 import '../models/restaurant_wallet_model.dart';
+import '../models/driver_wallet_entry_model.dart';
 import '../models/partner_payout_method_model.dart';
 import '../models/food_driver_money_request_model.dart';
 import '../models/food_ride_model.dart';
@@ -1051,6 +1052,81 @@ class SupabaseService {
           .inFilter('id', walletIds);
     } catch (e) {
       print('Error bulk updating restaurant wallet sent: $e');
+      rethrow;
+    }
+  }
+
+  /// Food drivers → `food_driver_wallet`; ride drivers → `driver_wallet`.
+  Future<List<DriverWalletEntryModel>> getDriverWalletEntries({
+    required String driverId,
+    required bool isFoodDriver,
+  }) async {
+    try {
+      if (isFoodDriver) {
+        final response = await _supabase
+            .from('food_driver_wallet')
+            .select()
+            .eq('driver_id', driverId)
+            .order('date', ascending: false);
+        return (response as List)
+            .map(
+              (json) => DriverWalletEntryModel.fromFoodJson(
+                json as Map<String, dynamic>,
+              ),
+            )
+            .toList();
+      }
+
+      final response = await _supabase
+          .from('driver_wallet')
+          .select()
+          .eq('driver_id', driverId)
+          .order('date', ascending: false);
+      return (response as List)
+          .map(
+            (json) => DriverWalletEntryModel.fromRideJson(
+              json as Map<String, dynamic>,
+            ),
+          )
+          .toList();
+    } catch (e) {
+      print('Error fetching driver wallet: $e');
+      rethrow;
+    }
+  }
+
+  Future<void> markDriverWalletSent({
+    required DriverWalletEntryModel entry,
+    bool isSent = true,
+  }) async {
+    try {
+      await _supabase
+          .from(entry.sourceTable)
+          .update({'sent': isSent})
+          .eq('id', entry.id);
+    } catch (e) {
+      print('Error updating driver wallet sent: $e');
+      rethrow;
+    }
+  }
+
+  Future<void> markDriverWalletEntriesSent(
+    List<DriverWalletEntryModel> entries,
+  ) async {
+    try {
+      if (entries.isEmpty) return;
+      final byTable = <String, List<int>>{};
+      for (final e in entries) {
+        byTable.putIfAbsent(e.sourceTable, () => []).add(e.id);
+      }
+      for (final entry in byTable.entries) {
+        await _supabase
+            .from(entry.key)
+            .update({'sent': true})
+            .inFilter('id', entry.value);
+      }
+    } catch (e) {
+      print('Error bulk updating driver wallet sent: $e');
       rethrow;
     }
   }

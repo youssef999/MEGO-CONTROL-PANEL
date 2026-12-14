@@ -6,7 +6,21 @@ import '../services/excel_export_service.dart';
 import '../widgets/custom_drawer.dart';
 import '../widgets/reject_reason_dialog.dart';
 import 'driver_detail_screen.dart';
+import 'driver_wallet_screen.dart';
 import '../widgets/firebase_storage_image.dart';
+
+enum _DriverSort {
+  newest,
+  oldest,
+  nameAsc,
+  nameDesc,
+  rateHigh,
+  rateLow,
+  activatedFirst,
+  pendingFirst,
+  onlineFirst,
+  type,
+}
 
 class DriversListScreen extends StatefulWidget {
   const DriversListScreen({super.key});
@@ -26,6 +40,7 @@ class _DriversListScreenState extends State<DriversListScreen> {
   String? _error;
   /// `all` | `ride` | `food`
   String _selectedType = 'all';
+  _DriverSort _sortBy = _DriverSort.newest;
 
   @override
   void initState() {
@@ -85,6 +100,75 @@ class _DriversListScreenState extends State<DriversListScreen> {
           phone.contains(query) ||
           city.contains(query);
     }).toList();
+    _applySort();
+  }
+
+  void _applySort() {
+    int cmpName(DriverModel a, DriverModel b) =>
+        (a.name ?? '').toLowerCase().compareTo((b.name ?? '').toLowerCase());
+
+    _filteredDrivers.sort((a, b) {
+      switch (_sortBy) {
+        case _DriverSort.newest:
+          return b.createdAt.compareTo(a.createdAt);
+        case _DriverSort.oldest:
+          return a.createdAt.compareTo(b.createdAt);
+        case _DriverSort.nameAsc:
+          return cmpName(a, b);
+        case _DriverSort.nameDesc:
+          return cmpName(b, a);
+        case _DriverSort.rateHigh:
+          return b.rate.compareTo(a.rate);
+        case _DriverSort.rateLow:
+          return a.rate.compareTo(b.rate);
+        case _DriverSort.activatedFirst:
+          if (a.activated == b.activated) return cmpName(a, b);
+          return a.activated ? -1 : 1;
+        case _DriverSort.pendingFirst:
+          if (a.activated == b.activated) return cmpName(a, b);
+          return a.activated ? 1 : -1;
+        case _DriverSort.onlineFirst:
+          if (a.online == b.online) return cmpName(a, b);
+          return a.online ? -1 : 1;
+        case _DriverSort.type:
+          final t = _driverType(a).compareTo(_driverType(b));
+          return t != 0 ? t : cmpName(a, b);
+      }
+    });
+  }
+
+  String _sortLabel(_DriverSort s) {
+    switch (s) {
+      case _DriverSort.newest:
+        return 'Newest first';
+      case _DriverSort.oldest:
+        return 'Oldest first';
+      case _DriverSort.nameAsc:
+        return 'Name A → Z';
+      case _DriverSort.nameDesc:
+        return 'Name Z → A';
+      case _DriverSort.rateHigh:
+        return 'Highest rate';
+      case _DriverSort.rateLow:
+        return 'Lowest rate';
+      case _DriverSort.activatedFirst:
+        return 'Activated first';
+      case _DriverSort.pendingFirst:
+        return 'Pending first';
+      case _DriverSort.onlineFirst:
+        return 'Online first';
+      case _DriverSort.type:
+        return 'Type (food / ride)';
+    }
+  }
+
+  void _openWallet(DriverModel driver) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => DriverWalletScreen(driver: driver),
+      ),
+    );
   }
 
   Future<void> _exportExcel() async {
@@ -165,6 +249,7 @@ class _DriversListScreenState extends State<DriversListScreen> {
             onPressed: () {
               _searchController.clear();
               _selectedType = 'all';
+              _sortBy = _DriverSort.newest;
               _fetchDrivers();
             },
             icon: const Icon(Icons.refresh),
@@ -287,6 +372,7 @@ class _DriversListScreenState extends State<DriversListScreen> {
     return Row(
       children: [
         Expanded(
+          flex: 3,
           child: TextField(
             controller: _searchController,
             onChanged: _filterDrivers,
@@ -323,6 +409,45 @@ class _DriversListScreenState extends State<DriversListScreen> {
               focusedBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(12),
                 borderSide: const BorderSide(color: Colors.deepPurpleAccent),
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          flex: 2,
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            decoration: BoxDecoration(
+              color: const Color(0xFF1A1D2D),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: Colors.white.withOpacity(0.1)),
+            ),
+            child: DropdownButtonHideUnderline(
+              child: DropdownButton<_DriverSort>(
+                value: _sortBy,
+                isExpanded: true,
+                dropdownColor: const Color(0xFF1A1D2D),
+                icon: const Icon(
+                  Icons.sort_rounded,
+                  color: Colors.deepPurpleAccent,
+                ),
+                style: const TextStyle(color: Colors.white, fontSize: 14),
+                items: _DriverSort.values
+                    .map(
+                      (s) => DropdownMenuItem(
+                        value: s,
+                        child: Text(_sortLabel(s)),
+                      ),
+                    )
+                    .toList(),
+                onChanged: (value) {
+                  if (value == null) return;
+                  setState(() {
+                    _sortBy = value;
+                    _applyFilters();
+                  });
+                },
               ),
             ),
           ),
@@ -375,10 +500,11 @@ class _DriversListScreenState extends State<DriversListScreen> {
                 driver.name ?? 'N/A',
                 style: const TextStyle(fontWeight: FontWeight.w500),
               ),
-              Text(
-                driver.city ?? 'Unknown City',
-                style: TextStyle(color: Colors.grey[500], fontSize: 12),
-              ),
+              if (driver.city != null && driver.city!.trim().isNotEmpty)
+                Text(
+                  driver.city!.trim(),
+                  style: TextStyle(color: Colors.grey[500], fontSize: 12),
+                ),
             ],
           ),
         ),
@@ -482,7 +608,15 @@ class _DriversListScreenState extends State<DriversListScreen> {
                   Icons.visibility_outlined,
                   color: Colors.deepPurpleAccent,
                 ),
-                tooltip: 'View Rides',
+                tooltip: 'View details',
+              ),
+              IconButton(
+                onPressed: () => _openWallet(driver),
+                icon: const Icon(
+                  Icons.account_balance_wallet_outlined,
+                  color: Colors.tealAccent,
+                ),
+                tooltip: 'Wallet / transactions',
               ),
               if (!driver.activated) ...[
                 IconButton(

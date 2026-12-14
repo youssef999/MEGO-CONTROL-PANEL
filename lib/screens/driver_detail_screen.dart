@@ -13,6 +13,7 @@ import '../services/account_decision_notifier.dart';
 import '../services/admin_notification_sender.dart';
 import '../services/supabase_service.dart';
 import '../widgets/firebase_storage_image.dart';
+import 'driver_wallet_screen.dart';
 import 'food_checkout_detail_screen.dart';
 
 class DriverDetailScreen extends StatefulWidget {
@@ -162,6 +163,21 @@ class _DriverDetailScreenState extends State<DriverDetailScreen>
           style: const TextStyle(fontWeight: FontWeight.bold, letterSpacing: 1.2),
         ),
         actions: [
+          IconButton(
+            onPressed: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => DriverWalletScreen(driver: _driver),
+                ),
+              );
+            },
+            icon: const Icon(
+              Icons.account_balance_wallet_outlined,
+              color: Colors.tealAccent,
+            ),
+            tooltip: 'Wallet / transactions',
+          ),
           if (_driverPushToken != null)
             IconButton(
               onPressed: _sendingNoti ? null : _showSendNotificationDialog,
